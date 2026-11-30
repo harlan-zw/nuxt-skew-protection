@@ -120,6 +120,36 @@ export interface VersionManifest {
   fileIdToVersion?: Record<string, string>
 }
 
+function prunedAssetRetention(
+  previous: ReadonlyArray<{ id: string, timestamp: number, assets: string[] }>,
+  published: VersionManifest,
+  buildAssetsDir: string,
+) {
+  if (previous.every(({ id }) => Object.hasOwn(published.versions, id)))
+    return
+
+  const retained = new Set(Object.values(published.versions).flatMap(version => version.assets))
+  const buildTime = Date.parse(published.versions[published.current]!.timestamp)
+  for (const [index, version] of previous.entries()) {
+    if (Object.hasOwn(published.versions, version.id))
+      continue
+    if (!version.assets.some(asset => !asset.startsWith(`${buildAssetsDir}/builds/`)
+      && !asset.endsWith('.map') && !retained.has(asset))) {
+      continue
+    }
+
+    // A cache can receive the old HTML until the next release replaces it.
+    // Stored build timestamps are the available proxy for deployment times.
+    const replacedAt = previous[index - 1]?.timestamp ?? buildTime
+    if (Number.isFinite(replacedAt)) {
+      return {
+        buildId: version.id,
+        seconds: Math.max(0, Math.floor((buildTime - replacedAt) / 1000)),
+      }
+    }
+  }
+}
+
 function assetOutputPath(publicDir: string, asset: string): string {
   const root = resolve(publicDir)
   const target = resolve(root, asset)
@@ -597,9 +627,6 @@ export function createAssetManager(options: {
     await getPendingUploads()
     const manifest = await getVersionManifest(storage)
     await recoverPendingUploads(manifest)
-    if (!manifest || !manifest.versions) {
-      return
-    }
 
     const now = new Date()
     const removedVersions: Array<{ id: string, reason: string, assetCount: number }> = []
@@ -685,6 +712,7 @@ export function createAssetManager(options: {
       // Publish removals before deleting bytes. A failed write keeps history restorable.
       await finishAssetCleanup(manifest, removedKeys)
     }
+    return sortedVersions.map(({ id, timestamp, assets }) => ({ id, timestamp, assets }))
   }
 
   async function storeAssetsInStorage(buildId: string, publicDir: string, assets: string[], preparedManifest?: VersionManifest) {
@@ -1036,7 +1064,7 @@ export function createAssetManager(options: {
 
   async function publishBuild(buildId: string, publicDir: string, assets: string[]) {
     // Keep current pointing at the live release while pruning and restoring history.
-    await cleanupExpiredVersions()
+    const previousVersions = await cleanupExpiredVersions()
     const { manifest } = await updateVersionsManifest(buildId, assets, false)
     await augmentBuildMetadata(buildId, publicDir, manifest)
     if (persistAssets) {
@@ -1047,6 +1075,7 @@ export function createAssetManager(options: {
       manifest.versions[buildId]!.assets = storedAssets
       await restoreOldAssetsToPublic(buildId, publicDir, storedAssets)
       await storeAssetsInStorage(buildId, publicDir, storedAssets, manifest)
+      return prunedAssetRetention(previousVersions, manifest, buildAssetsDir)
     }
     else {
       const removedKeys = [

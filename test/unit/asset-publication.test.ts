@@ -60,6 +60,40 @@ describe('asset publication', () => {
     expect(await readFile(join(directory, '_nuxt', 'shared.hash.js'), 'utf8')).toBe('shared')
   })
 
+  it('reports no chunk loss when pruning a build whose chunks are still available', async () => {
+    const manager = createAssetManager({
+      driver: memoryDriver(),
+      maxNumberOfVersions: 1,
+    })
+    await manager.publishBuild('old', directory, await build('old'))
+    await expect(manager.publishBuild('new', directory, await build('new'))).resolves.toBeUndefined()
+  })
+
+  it('reports how long age-pruned chunks survived after their build was replaced', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const manager = createAssetManager({
+      driver: memoryDriver(),
+      retentionDays: 1,
+    })
+    const retiredAsset = '_nuxt/retired.hash.css'
+    await writeFile(join(directory, retiredAsset), 'body { color: black }')
+    await manager.publishBuild('old', directory, [
+      ...await build('old'),
+      retiredAsset,
+    ])
+
+    vi.setSystemTime(new Date('2026-01-01T20:00:00Z'))
+    await manager.publishBuild('replacement', directory, await build('replacement'))
+    vi.setSystemTime(new Date('2026-01-02T01:00:00Z'))
+    await expect(manager.publishBuild('new', directory, await build('new'))).resolves.toEqual({
+      buildId: 'old',
+      seconds: 5 * 60 * 60,
+    })
+  })
+
   it('keeps legacy deployed objects after a partially uploaded build fails', async () => {
     const driver = memoryDriver()
     const storage = createStorage({ driver })

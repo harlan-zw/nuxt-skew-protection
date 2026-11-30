@@ -486,10 +486,8 @@ export {}
       setupDevToolsUI(resolver.resolve, nuxt)
     }
 
-    // Deliberately outside the dev guard below. The overlong-route warning is
-    // the only safety net a caching route rule gets, and an author iterating in
-    // `nuxt dev` who only sees it after a production build has already shipped
-    // the mistake once.
+    // Check cache windows against the configured age limit in `nuxt dev` too.
+    // The build also checks whether pruning shortened the window.
     {
       const onVercel = resolveNitroPreset(nuxt.options.nitro)?.includes('vercel')
         || process.env.VERCEL_SKEW_PROTECTION_ENABLED === '1'
@@ -792,13 +790,23 @@ export {}
               logger.log(`Storing ${colors.yellow(assets.length.toString())} assets for ${colors.cyan(buildId.slice(0, 8))} (${totalReleases} releases, oldest from ${timeInfo}) [${storageInfo}]`)
             }
 
-            await assetManager.publishBuild(buildId, publicDir, assets)
+            const pruned = await assetManager.publishBuild(buildId, publicDir, assets)
               .catch((error: unknown) => {
                 logger.error(`Failed to store assets:`, error instanceof Error
                   ? error.message
                   : error)
                 throw error
               })
+
+            if (pruned) {
+              const publicAssetBaseURLs = (nitro.options.publicAssets ?? []).flatMap(asset => asset.baseURL ?? [])
+              const caching = cachingRouteRules(nitro.options.routeRules, publicAssetBaseURLs)
+              for (const { route, seconds, source } of caching) {
+                if (seconds > pruned.seconds) {
+                  logger.warn(`routeRules['${route}'] (${source}) caches HTML for ${seconds}s. Asset retention pruned build ${pruned.buildId} only ${pruned.seconds}s after its replacement. Later builds may lack chunks for that cached HTML. Increase asset retention or shorten the HTML cache window.`)
+                }
+              }
+            }
 
             // Count versions (excluding current)
             const existingVersions = await assetManager.listExistingVersions()

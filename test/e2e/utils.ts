@@ -26,7 +26,7 @@ export function modifyVersion(fixtureDir: string, version: string, pages = ['ind
 
 export async function build(fixtureDir: string, deploymentId: string) {
   try {
-    await execAsync(`pnpm build`, {
+    return await execAsync(`pnpm build`, {
       cwd: fixtureDir,
       env: { ...process.env, NUXT_DEPLOYMENT_ID: deploymentId },
     })
