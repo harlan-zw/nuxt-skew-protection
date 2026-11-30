@@ -3,6 +3,8 @@ import { exec } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { createStorage } from 'unstorage'
+import fsDriver from 'unstorage/drivers/fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { build, cleanFixture, startServer, stopServer } from './utils'
 
@@ -26,14 +28,49 @@ function versionCookies(response: Response): string[] {
 
 describe('html caching without a module option', () => {
   let server: ChildProcess
+  let buildWarnings: string
 
   beforeAll(async () => {
     cleanFixture(fixtureDir)
-    await build(fixtureDir, 'dpl-html-cache-1')
+    const storage = createStorage({
+      driver: fsDriver({
+        base: resolve(fixtureDir, '.skew-storage'),
+      }),
+    })
+    const now = Date.now()
+    const retiredChunk = '_nuxt/retired.hash.js'
+    await storage.setItemRaw(`retired/${retiredChunk}`, Buffer.from('export default 1'))
+    await storage.setItem('version-manifest.json', {
+      current: 'live',
+      versions: {
+        retired: {
+          timestamp: new Date(now - 3_600_000).toISOString(),
+          assets: [retiredChunk],
+        },
+        replacement: {
+          timestamp: new Date(now - 120_000).toISOString(),
+          assets: [],
+        },
+        live: {
+          timestamp: new Date(now - 60_000).toISOString(),
+          assets: [],
+        },
+      },
+    })
+    await storage.dispose()
+    const { stderr } = await build(fixtureDir, 'dpl-html-cache-1')
+    buildWarnings = stderr
     // A server left behind by an interrupted run answers 404 for everything.
     await execAsync(`lsof -ti:${port} | xargs kill -9 2>/dev/null || true`)
     server = await startServer(fixtureDir, port)
   }, 180000)
+
+  it('warns only for cache windows that outlive a pruned build after replacement', () => {
+    const warnings = buildWarnings.split('\n').filter(line => line.includes('pruned build'))
+    expect(warnings).toEqual([
+      expect.stringMatching(/routeRules\['\/cached'\].*300s.*pruned build retired/),
+    ])
+  })
 
   afterAll(async () => {
     if (server)
