@@ -1,3 +1,9 @@
+## 2.0.7
+
+[Compare changes](https://github.com/harlan-zw/nuxt-skew-protection/compare/v2.0.6...v2.0.7)
+
+- Warn when retained build history shows that pruning can remove chunks still needed by cached HTML. ([#136](https://github.com/harlan-zw/nuxt-skew-protection/pull/136))
+
 ## 2.0.6
 
 [Compare changes](https://github.com/harlan-zw/nuxt-skew-protection/compare/v2.0.5...v2.0.6)
