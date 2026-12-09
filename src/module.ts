@@ -205,8 +205,14 @@ export default defineNuxtModule<ModuleOptions>({
       logger.debug('The module is disabled, skipping setup.')
       return
     }
-    if (nuxt.options.experimental.appManifest === false)
-      throw new Error('nuxt-skew-protection requires experimental.appManifest. Enable it or disable the module.')
+    if (nuxt.options.experimental.appManifest === false) {
+      if (nuxt.options.dev) {
+        logger.warn('`experimental.appManifest` is disabled. Production skew protection will not run.')
+      }
+      else {
+        throw new Error('nuxt-skew-protection requires experimental.appManifest. Enable it or disable the module.')
+      }
+    }
     const nitroCompatibility = setupNitroRuntimeCompatibility(nuxt)
     setupRuntimeAliases({
       namespace: '#skew-protection',

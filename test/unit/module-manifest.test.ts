@@ -22,6 +22,21 @@ describe('deployment manifest requirement', () => {
     expect(result).toBe('nuxt-skew-protection requires experimental.appManifest. Enable it or disable the module.')
   })
 
+  it('keeps dev features when the app manifest is disabled in dev', async () => {
+    const nuxt = await loadNuxt({
+      cwd,
+      dev: true,
+      ready: true,
+      overrides: {
+        modules: [skewProtection],
+        experimental: { appManifest: false },
+        devtools: { enabled: false },
+      },
+    })
+    expect(nuxt.options.plugins.some(plugin => plugin.src?.includes('multi-tab'))).toBe(true)
+    await nuxt.close()
+  })
+
   it('preserves a disabled app manifest when the module is disabled', async () => {
     const nuxt = await loadNuxt({
       cwd,
