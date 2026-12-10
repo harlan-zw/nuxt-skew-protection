@@ -3,6 +3,7 @@ import { createEventStream, defineEventHandler, getHeader, getQuery, getRequestI
 import { useNitroApp, useRuntimeConfig } from '#nuxtseo/nitro'
 import { SKEW_MESSAGE_TYPE } from '../../../const'
 import { getSkewProtectionCookieName } from '../../imports/cookie'
+import { getRuntimeConfigSkewProtection } from '../../imports/getRuntimeConfigSkewProtection'
 
 export default defineEventHandler(async (event) => {
   const nitroApp = useNitroApp()
@@ -28,7 +29,10 @@ export default defineEventHandler(async (event) => {
   const clientVersion = (cookieName && parse(getHeader(event, 'cookie') || '')[cookieName]) || serverVersion
   const query = getQuery(event)
   const initialRoute = (query.route as string) || '/'
-  const ip = getRequestIP(event, { xForwardedFor: true }) || undefined
+  // An IP address is personal data, so read it only when the app opts in.
+  const ip = getRuntimeConfigSkewProtection().ipTracking
+    ? getRequestIP(event, { xForwardedFor: true }) || undefined
+    : undefined
   await nitroApp.hooks.callHook('skew:connection:open', {
     id: connectionId,
     version: clientVersion,
