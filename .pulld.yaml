@@ -1,2 +1,17 @@
 preset: strict
 prConformance: true
+classifierMode: observe
+
+systemProfile:
+  productType: library
+  description: Nuxt module (nuxt-skew-protection) preventing version skew across deployments by retaining previous /_nuxt/* build assets in unstorage, managing version cookies and HTML cache policies, delivering update signals via polling, SSE, WebSockets, Pusher, or Ably, and providing headless SkewNotification and useSkewProtection() APIs.
+  highCostFailureModes:
+    - Losing or prematurely purging retained build assets or corrupting the version manifest so active users and crawlers hit chunk 404 errors
+    - Breaking HTML cache policy or __nkpv cookie handling so shared CDN caches serve mismatched documents or fail to cache public routes
+    - Weakening authorization checks on /__skew/admin/stats or leaking server secrets to client-side adapter bundles
+    - Triggering reload loops, unhandled reconnect storms in SSE, WebSocket, or multi-tab plugins, or breaking headless UI ownership by shipping styled UI
+  invariants:
+    - SkewNotification remains strictly headless with user-owned markup and styling; the module never injects styled notification UI
+    - Admin stats endpoints require a configured key and valid authorization header, failing closed when unconfigured
+    - HTML cache policy only strips __nkpv for unauthenticated, cacheable public documents and enforces retention bounds against cache TTLs
+    - Server middleware, storage drivers, and client adapters stay compatible across Node, Cloudflare Workers, Vercel, static builds, and Nuxt 4.6+ and Nuxt 5
