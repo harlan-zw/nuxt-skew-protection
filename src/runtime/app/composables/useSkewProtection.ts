@@ -24,7 +24,8 @@ export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
   const { lazy = false } = options
   const nuxtApp = useNuxtApp()
   const runtimeConfig = useRuntimeConfig()
-  const fetchOptions = latestDeploymentFetchOptions((runtimeConfig.public.skewProtection as SkewProtectionRuntimeConfig | undefined)?.deploymentPin)
+  const deploymentPin = (runtimeConfig.public.skewProtection as SkewProtectionRuntimeConfig | undefined)?.deploymentPin
+  const fetchOptions = latestDeploymentFetchOptions(deploymentPin)
   const clientVersion = nuxtApp.$skewConnection?.buildId || nuxtApp.$skewConnection?.cookie?.value || runtimeConfig.app.buildId
   const isConnected = useState('skew-connected', () => false)
   const serverVersion = useState<string | undefined>('skew-server-version', () => undefined)
@@ -106,6 +107,10 @@ export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
     })
     nuxtApp.hooks.hook('skew:message', (msg) => {
       if (msg.type !== SKEW_MESSAGE_TYPE.VERSION && msg.type !== SKEW_MESSAGE_TYPE.CONNECTED)
+        return
+      // A pinned push connection is served by this page's own deployment. Its
+      // build matches this client and says nothing about newer deployments.
+      if (deploymentPin?._tag === 'vercel-cookie' && msg.version === clientVersion)
         return
       if (msg.version) {
         if (msg.version !== serverVersion.value) {

@@ -593,3 +593,42 @@ describe('latest build request', () => {
     expect(options?.credentials).toBeUndefined()
   })
 })
+
+describe('pinned push connection', () => {
+  beforeEach(async () => {
+    mockHooks.clear()
+    mockStates.clear()
+    mockFetch.mockReset()
+    mockNuxtApp._skewVersionDetection = undefined
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockReturnValue({
+      app: { buildId: 'client-v1' },
+      public: {
+        skewProtection: {
+          deploymentPin: { _tag: 'vercel-cookie', pollInterval: 3600000 },
+        },
+      },
+    } as unknown as ReturnType<typeof useRuntimeConfig>)
+  })
+
+  afterEach(async () => {
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockRestore()
+  })
+
+  it('keeps a detected update when the pinned SSE function reconnects with the old build', async () => {
+    const { useSkewProtection } = await import('../../src/runtime/app/composables/useSkewProtection')
+    const protection = useSkewProtection({ lazy: true })
+    mockFetch.mockResolvedValue({
+      id: 'server-v2',
+      timestamp: Date.now(),
+    })
+    await protection.checkForUpdates()
+    expect(protection.isAppOutdated.value).toBe(true)
+
+    for (const hook of mockHooks.get('skew:message') || [])
+      await hook({ type: 'connected', version: 'client-v1' })
+
+    expect(protection.isAppOutdated.value).toBe(true)
+  })
+})
