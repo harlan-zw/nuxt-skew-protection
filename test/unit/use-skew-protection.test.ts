@@ -554,3 +554,56 @@ describe('polling and shared rollback updates', () => {
     expect(protection.serverVersion.value).toBe('older-version')
   })
 })
+
+describe('disabled module', () => {
+  beforeEach(async () => {
+    mockHooks.clear()
+    mockStates.clear()
+    mockFetch.mockReset()
+    mockNuxtApp._skewVersionDetection = undefined
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockReturnValue({
+      app: { buildId: 'client-v1' },
+      public: {
+        skewProtection: { enabled: false },
+      },
+    } as unknown as ReturnType<typeof useRuntimeConfig>)
+  })
+
+  afterEach(async () => {
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockRestore()
+  })
+
+  it('reports no update when Nuxt polls a newer manifest', async () => {
+    const { useSkewProtection } = await import('../../src/runtime/app/composables/useSkewProtection')
+    const protection = useSkewProtection({ lazy: true })
+    const onAppOutdated = vi.fn()
+    const onChunksOutdated = vi.fn()
+    protection.onAppOutdated(onAppOutdated)
+    protection.onCurrentChunksOutdated(onChunksOutdated)
+
+    await mockCallHook('app:manifest:update', {
+      id: 'server-v2',
+      timestamp: Date.now(),
+    })
+    await mockCallHook('skew:chunks-outdated', {
+      deletedChunks: ['a.js'],
+      invalidatedModules: ['a.js'],
+      passedReleases: ['server-v2'],
+    })
+
+    expect(protection.isAppOutdated.value).toBe(false)
+    expect(protection.manifest.value).toBeUndefined()
+    expect(onAppOutdated).not.toHaveBeenCalled()
+    expect(onChunksOutdated).not.toHaveBeenCalled()
+  })
+
+  it('does not fetch the latest build on a manual check', async () => {
+    const { useSkewProtection } = await import('../../src/runtime/app/composables/useSkewProtection')
+    const protection = useSkewProtection({ lazy: true })
+    await protection.checkForUpdates()
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(protection.isAppOutdated.value).toBe(false)
+  })
+})

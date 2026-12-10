@@ -22,6 +22,8 @@ export interface NuxtSkewProtectionRuntimeConfig {
     name?: string
   }
   debug: boolean
+  /** `false` when `skewProtection: { enabled: false }` registers no runtime. */
+  enabled?: boolean
   connectionTracking?: boolean
   routeTracking?: boolean
   ipTracking?: boolean
@@ -36,6 +38,8 @@ export interface SkewProtectionRuntimeConfig {
     name: string
   }
   debug: boolean
+  /** `false` when `skewProtection: { enabled: false }` registers no runtime. */
+  enabled?: boolean
   connectionTracking?: boolean
   routeTracking?: boolean
   ipTracking?: boolean

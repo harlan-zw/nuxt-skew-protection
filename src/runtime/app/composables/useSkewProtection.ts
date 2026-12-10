@@ -22,7 +22,11 @@ export interface UseSkewProtectionOptions {
 export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
   const { lazy = false } = options
   const nuxtApp = useNuxtApp()
-  const clientVersion = nuxtApp.$skewConnection?.buildId || nuxtApp.$skewConnection?.cookie?.value || useRuntimeConfig().app.buildId
+  const runtimeConfig = useRuntimeConfig()
+  // `skewProtection: { enabled: false }` keeps this composable for app code, but
+  // Nuxt's own manifest poll can still run. Ignore it so no update is reported.
+  const enabled = runtimeConfig.public.skewProtection?.enabled !== false
+  const clientVersion = nuxtApp.$skewConnection?.buildId || nuxtApp.$skewConnection?.cookie?.value || runtimeConfig.app.buildId
   const isConnected = useState('skew-connected', () => false)
   const serverVersion = useState<string | undefined>('skew-server-version', () => undefined)
   const manifest = useState<NuxtAppManifestMeta | undefined>('skew-manifest', () => undefined)
@@ -40,7 +44,7 @@ export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
   }
 
   async function checkForUpdates(): Promise<void> {
-    if (import.meta.client && !useOnline().value)
+    if (!enabled || (import.meta.client && !useOnline().value))
       return
 
     const revision = detection.revision
@@ -87,7 +91,7 @@ export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
   }
 
   // Connections outlive components. Retain update state even without a mounted consumer.
-  if (firstConsumer) {
+  if (enabled && firstConsumer) {
     nuxtApp.hooks.hook('app:manifest:update', (meta) => {
       // A same-id payload is an echo of what consumers already received; a
       // reduced cross-tab broadcast must not downgrade a stored full manifest.
@@ -147,6 +151,8 @@ export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
    * Returns an unsubscribe function.
    */
   function onCurrentChunksOutdated(callback: (payload: ChunksOutdatedPayload) => void | Promise<void>) {
+    if (!enabled)
+      return () => {}
     const hook = nuxtApp.hooks.hook('skew:chunks-outdated', callback)
     if (chunks.value) {
       Promise.resolve(callback(chunks.value)).catch(error => logger.error('Chunk update callback failed', error))
@@ -162,6 +168,8 @@ export function useSkewProtection(options: UseSkewProtectionOptions = {}) {
   }
 
   function onAppOutdated(callback: (manifest?: NuxtAppManifestMeta) => void | Promise<void>) {
+    if (!enabled)
+      return () => {}
     const hook = nuxtApp.hooks.hook('app:manifest:update', (meta) => {
       if (meta && meta.id !== clientVersion)
         return callback(meta)
