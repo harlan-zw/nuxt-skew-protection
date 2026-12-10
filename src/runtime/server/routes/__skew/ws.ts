@@ -3,6 +3,7 @@ import { defineWebSocketHandler } from '#nuxtseo/h3'
 import { useNitroApp, useRuntimeConfig } from '#nuxtseo/nitro'
 import { SKEW_MESSAGE_TYPE } from '../../../const'
 import { getSkewProtectionCookieName } from '../../imports/cookie'
+import { getRuntimeConfigSkewProtection } from '../../imports/getRuntimeConfigSkewProtection'
 
 export default defineWebSocketHandler({
   open(peer) {
@@ -24,11 +25,14 @@ export default defineWebSocketHandler({
     const url = new URL(peer.request?.url || '', 'http://localhost')
     const initialRoute = url.searchParams.get('route') || '/'
 
-    // Extract IP from headers (cf-connecting-ip for Cloudflare, x-forwarded-for for proxies, x-real-ip for nginx)
-    const forwarded = peer.request?.headers?.get('x-forwarded-for')
-    const ip = peer.request?.headers?.get('cf-connecting-ip')
-      || forwarded?.split(',')[0]?.trim()
-      || peer.request?.headers?.get('x-real-ip')
+    // An IP address is personal data, so read it only when the app opts in.
+    // Header order: cf-connecting-ip (Cloudflare), x-forwarded-for (proxies), x-real-ip (nginx).
+    const headers = getRuntimeConfigSkewProtection().ipTracking
+      ? peer.request?.headers
+      : undefined
+    const ip = headers?.get('cf-connecting-ip')
+      || headers?.get('x-forwarded-for')?.split(',')[0]?.trim()
+      || headers?.get('x-real-ip')
       || undefined
     useNitroApp().hooks.callHook('skew:connection:open', {
       id: peer.id,

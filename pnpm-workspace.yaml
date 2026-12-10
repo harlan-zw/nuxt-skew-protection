@@ -65,7 +65,6 @@ overrides:
   micromark-extension-math@3>katex: ^0.18.2
   nuxt-site-config: 5.0.4
   nuxt-site-config-kit: 5.0.4
-  nuxtseo-shared: https://pkg.pr.new/harlan-zw/nuxt-seo/nuxtseo-shared@226c091a0744b7286ef721ac035eed53856bfaa5
   site-config-stack: 5.0.4
 
 allowBuilds:
@@ -118,7 +117,7 @@ catalog:
   nuxt: 4.6.4
   nuxt-auth-utils: ^0.6.2
   nuxtseo-layer-devtools: ^6.0.2
-  nuxtseo-shared: ^6.0.3
+  nuxtseo-shared: ^6.0.6
   pathe: ^2.0.3
   playwright-core: ^1.65.1
   pusher-js: ^8.6.0

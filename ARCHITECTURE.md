@@ -59,9 +59,6 @@ Review its detection and dismissal changes separately before extracting fixes.
 │  │ set-skew-protection-cookie.ts           │        │
 │  │  → Sets __nkpv cookie on HTML requests │        │
 │  │  → Cookie = current buildId             │        │
-│  │                                          │        │
-│  │ vercel-skew.ts (Vercel only)            │        │
-│  │  → Sets __vdpl cookie for Vercel        │        │
 │  └────────────────────────────────────────┘        │
 │                                                      │
 │  Runtime - Update Notifications:                    │
@@ -649,8 +646,8 @@ Middleware: set-skew-protection-cookie.ts (on every HTML request)
 ├─► Gets current buildId from runtimeConfig
 └─► Sets __nkpv cookie = buildId
 
-Middleware: vercel-skew.ts (Vercel only, on HTML requests)
-└─► Sets __vdpl cookie for Vercel's native skew protection
+Vercel: Nitro's Vercel preset sets the __vdpl cookie as a route header
+└─► Only when Vercel sets VERCEL_SKEW_PROTECTION_ENABLED; the module adds none
 
 Route: /__skew/sse (SSE strategy only)
 ├─► Client connects with persistent connection
@@ -882,8 +879,7 @@ src/
 │       │   ├── connection-tracking.ts # In-memory connection tracking
 │       │   └── connection-tracking-cloudflare-durable.ts  # Durable Objects variant
 │       ├── middleware/
-│       │   ├── set-skew-protection-cookie.ts  # Cookie middleware
-│       │   └── vercel-skew.ts         # Vercel-specific middleware
+│       │   └── set-skew-protection-cookie.ts  # Cookie middleware
 │       └── routes/
 │           └── _skew/
 │               ├── sse.ts             # SSE endpoint
