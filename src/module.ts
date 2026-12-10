@@ -1,6 +1,6 @@
 import type { CookieSerializeOptions } from 'cookie-es'
 import type { SkewAdapter } from './runtime/adapters/types'
-import type { NuxtSkewProtectionPrivateRuntimeConfig, NuxtSkewProtectionRuntimeConfig } from './runtime/types'
+import type { NuxtSkewProtectionRuntimeConfig } from './runtime/types'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import {
@@ -512,7 +512,7 @@ export {}
         if (caching.length) {
           logger.warn(`${caching.length} route rule${caching.length > 1
             ? 's'
-            : ''} ask a shared cache to store HTML. That cannot work on Vercel. Vercel skew protection sets a \`__vdpl\` cookie on every document. Shared caches skip any response that sets a cookie.`)
+            : ''} ask a shared cache to store HTML. That cannot work with Vercel Skew Protection. When it is on, Nitro adds a \`__vdpl\` cookie to every document. Shared caches skip any response that sets a cookie.`)
         }
       }
       else {
@@ -595,7 +595,6 @@ export {}
     if (!nuxt.options.dev) {
       // Detect platform at build time (reuse nitroPreset from above)
       const isCloudflareRuntime = nitroPreset?.includes('cloudflare')
-      const isVercel = nitroPreset?.includes('vercel') || process.env.VERCEL_SKEW_PROTECTION_ENABLED === '1'
       const isStatic = isStaticPreset(nuxt)
 
       if (nitroPreset === 'cloudflare-module' || nitroPreset === 'cloudflare-durable') {
@@ -656,16 +655,17 @@ export {}
         resolvedStrategy = 'polling'
       }
 
-      if (isVercel) {
-        nuxt.options.runtimeConfig.skewProtection = {
-          ...(typeof nuxt.options.runtimeConfig.skewProtection === 'object'
-            ? nuxt.options.runtimeConfig.skewProtection
-            : {}),
-          vercelCookiePath: nuxt.options.app.baseURL,
-        } satisfies NuxtSkewProtectionPrivateRuntimeConfig
-        addServerHandler({
-          handler: resolver.resolve('./runtime/server/middleware/vercel-skew'),
-          middleware: true,
+      // Nitro's Vercel presets own the `__vdpl` cookie. They add it as a
+      // route header in `.vercel/output/config.json` when Vercel sets
+      // `VERCEL_SKEW_PROTECTION_ENABLED`, which also covers prerendered pages.
+      // Setting it again from a server handler duplicated the header, and
+      // set it when skew protection was off, which stops Vercel's CDN from
+      // caching the document. Only nitropack 2's `vercel-edge` preset leaves
+      // the option unset, so give it the same default as the other presets.
+      if (nitroPreset === 'vercel-edge') {
+        nuxt.hook('nitro:config', (nitroConfig) => {
+          const vercelConfig = (nitroConfig as { vercel?: { skewProtection?: boolean } }).vercel ||= {}
+          vercelConfig.skewProtection ??= !!process.env.VERCEL_SKEW_PROTECTION_ENABLED
         })
       }
 
