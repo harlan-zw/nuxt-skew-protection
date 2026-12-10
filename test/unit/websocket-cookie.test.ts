@@ -19,6 +19,10 @@ vi.mock('../../src/runtime/server/imports/cookie', () => ({
   getSkewProtectionCookieName: vi.fn(() => undefined),
 }))
 
+vi.mock('../../src/runtime/server/imports/getRuntimeConfigSkewProtection', () => ({
+  getRuntimeConfigSkewProtection: vi.fn(() => ({ ipTracking: false })),
+}))
+
 describe('websocket version tracking', () => {
   beforeEach(() => {
     vi.clearAllMocks()

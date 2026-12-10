@@ -29,6 +29,10 @@ vi.mock('../../src/runtime/server/imports/cookie', () => ({
   getSkewProtectionCookieName: vi.fn(() => '__nkpv'),
 }))
 
+vi.mock('../../src/runtime/server/imports/getRuntimeConfigSkewProtection', () => ({
+  getRuntimeConfigSkewProtection: vi.fn(() => ({ ipTracking: false })),
+}))
+
 describe('sse connection cleanup', () => {
   beforeEach(() => {
     vi.useFakeTimers()
