@@ -145,7 +145,7 @@ export default defineEventHandler((event) => {
 | 1.x | 2.x fix |
 | --- | --- |
 | SSE by default on most server presets | Polling on every platform. Set `updateStrategy: 'sse'`, or `'ws'` on `cloudflare-durable`, for push updates and `connectionTracking`. |
-| `experimental.appManifest: false` allowed | The build throws. Remove the override, or set `skewProtection: { enabled: false }`. |
+| `experimental.appManifest: false` allowed | Skew protection turns off with a warning. Remove the override, or set `skewProtection: { enabled: false }`. |
 | One push connection per tab | Visible tabs share one connection. Set `multiTab: false` or `connectionTracking: true` for one connection per tab. |
 | `storage.driver` default `fs` | The default is `fs-lite` with the same paths. Set `driver: 'fs'` to keep the old driver. |
 | Robots and Site Config installed with the module | Both are optional peers. Run `npx nuxt module add @nuxtjs/robots` to keep bot filtering. |

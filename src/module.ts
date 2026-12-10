@@ -205,8 +205,19 @@ export default defineNuxtModule<ModuleOptions>({
       logger.debug('The module is disabled, skipping setup.')
       return
     }
-    if (nuxt.options.experimental.appManifest === false)
-      throw new Error('nuxt-skew-protection requires experimental.appManifest. Enable it or disable the module.')
+    // Every update strategy ends at `builds/latest.json`, and the build writes
+    // the retained versions into it. Without the app manifest, that file does
+    // not exist. The module then keeps its composable, component and types, so
+    // app code still compiles (Storybook, `nuxt prepare`). It registers no
+    // production runtime. Dev helpers do not read the manifest, so they stay.
+    const appManifest = nuxt.options.experimental.appManifest !== false
+    if (!appManifest) {
+      const message = '`experimental.appManifest` is false, so skew protection is off. Set `experimental.appManifest: true` to turn it on, or set `skewProtection: { enabled: false }` to hide this warning.'
+      if (nuxt.options._prepare)
+        logger.debug(message)
+      else
+        logger.warn(message)
+    }
     const nitroCompatibility = setupNitroRuntimeCompatibility(nuxt)
     setupRuntimeAliases({
       namespace: '#skew-protection',
@@ -436,10 +447,12 @@ export {}
       })
 
       // Add Nitro plugin for connection tracking (tree-shakable)
-      const connectionTrackingPlugin = nitroPreset === 'cloudflare-durable'
-        ? './runtime/server/plugins/connection-tracking-cloudflare-durable'
-        : './runtime/server/plugins/connection-tracking'
-      addNitroPlugin(resolver.resolve(connectionTrackingPlugin))
+      if (nuxt.options.dev || appManifest) {
+        const connectionTrackingPlugin = nitroPreset === 'cloudflare-durable'
+          ? './runtime/server/plugins/connection-tracking-cloudflare-durable'
+          : './runtime/server/plugins/connection-tracking'
+        addNitroPlugin(resolver.resolve(connectionTrackingPlugin))
+      }
     }
 
     // add aliases for nuxt-skew-protection types and server
@@ -488,7 +501,8 @@ export {}
 
     // Check cache windows against the configured age limit in `nuxt dev` too.
     // The build also checks whether pruning shortened the window.
-    {
+    // These checks describe the production build, so they need the manifest.
+    if (appManifest) {
       const onVercel = resolveNitroPreset(nuxt.options.nitro)?.includes('vercel')
         || process.env.VERCEL_SKEW_PROTECTION_ENABLED === '1'
       // What the app has already asked shared caches to keep. Empty means the
@@ -591,8 +605,8 @@ export {}
       }
     }
 
-    // Skip production setup in dev mode
-    if (!nuxt.options.dev) {
+    // Skip production setup in dev mode, and without the app manifest
+    if (!nuxt.options.dev && appManifest) {
       // Detect platform at build time (reuse nitroPreset from above)
       const isCloudflareRuntime = nitroPreset?.includes('cloudflare')
       const isStatic = isStaticPreset(nuxt)
