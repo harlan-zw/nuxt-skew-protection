@@ -1,3 +1,14 @@
+## 2.1.0
+
+[Compare changes](https://github.com/harlan-zw/nuxt-skew-protection/compare/v2.0.7...v2.1.0)
+
+- Vercel: the module no longer sets the `__vdpl` cookie. Nitro sets it when Vercel Skew Protection is on. The `vercelCookiePath` runtime config is removed. With Vercel Skew Protection off, SSR pages no longer get the cookie, so the Vercel CDN can cache them. ([#142](https://github.com/harlan-zw/nuxt-skew-protection/pull/142))
+- Connections now store the client IP only when `ipTracking: true`, as documented. ([#147](https://github.com/harlan-zw/nuxt-skew-protection/pull/147))
+- `experimental.appManifest: false` now logs a warning and turns skew protection off, instead of failing the build. This fixes Storybook. Thanks [@hacknug](https://github.com/hacknug). ([#145](https://github.com/harlan-zw/nuxt-skew-protection/pull/145))
+- `enabled: false` keeps `useSkewProtection()`, `<SkewNotification>` and the types, so app code still builds. ([#148](https://github.com/harlan-zw/nuxt-skew-protection/pull/148))
+- `nuxtseo-shared` now resolves from the module path, so apps under pnpm `hoist: false` start. ([#151](https://github.com/harlan-zw/nuxt-skew-protection/pull/151))
+- Docs: the route invalidation recipe works, and the Cloudflare example uses the `cloudflare-module` preset. ([#143](https://github.com/harlan-zw/nuxt-skew-protection/pull/143), [#146](https://github.com/harlan-zw/nuxt-skew-protection/pull/146), [#150](https://github.com/harlan-zw/nuxt-skew-protection/pull/150))
+
 ## 2.0.7
 
 [Compare changes](https://github.com/harlan-zw/nuxt-skew-protection/compare/v2.0.6...v2.0.7)
