@@ -4,6 +4,7 @@ import { buildAssetsURL } from '#internal/nuxt/paths'
 import { logger } from '../../shared/logger'
 import { useRuntimeConfigSkewProtection } from '../composables/useRuntimeConfigSkewProtection'
 import { useSkewProtection } from '../composables/useSkewProtection'
+import { latestDeploymentFetchOptions } from '../utils/latest-deployment-fetch'
 
 /**
  * Normalize path to match format: _nuxt/chunk.js
@@ -63,7 +64,8 @@ export default defineNuxtPlugin({
       return
     }
 
-    const { assetRecovery } = useRuntimeConfigSkewProtection()
+    const { assetRecovery, deploymentPin } = useRuntimeConfigSkewProtection()
+    const fetchOptions = latestDeploymentFetchOptions(deploymentPin)
     const { clientVersion, onAppOutdated } = useSkewProtection()
     logger.debug('[SW] Initializing service worker tracking')
 
@@ -259,7 +261,7 @@ export default defineNuxtPlugin({
       async function checkSkewFile(attempt: number): Promise<void> {
         if (activeSkewVersionId !== newVersionId)
           return
-        const deletedChunksByVersion = await $fetch<unknown, string>(buildAssetsURL(`builds/skew/${newVersionId}.json`))
+        const deletedChunksByVersion = await $fetch<unknown, string>(buildAssetsURL(`builds/skew/${newVersionId}.json`), fetchOptions)
           .then(parseSkewFile)
           .catch((error: unknown) => {
             if (activeSkewVersionId !== newVersionId)

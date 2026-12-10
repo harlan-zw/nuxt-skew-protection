@@ -554,3 +554,81 @@ describe('polling and shared rollback updates', () => {
     expect(protection.serverVersion.value).toBe('older-version')
   })
 })
+
+describe('latest build request', () => {
+  beforeEach(() => {
+    mockHooks.clear()
+    mockStates.clear()
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue({ id: 'client-v1' })
+    mockNuxtApp._skewVersionDetection = undefined
+  })
+
+  afterEach(async () => {
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockRestore()
+  })
+
+  async function checkWith(deploymentPin: unknown) {
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockReturnValue({
+      app: { buildId: 'client-v1' },
+      public: {
+        skewProtection: { deploymentPin },
+      },
+    } as unknown as ReturnType<typeof useRuntimeConfig>)
+    const { useSkewProtection } = await import('../../src/runtime/app/composables/useSkewProtection')
+    await useSkewProtection({ lazy: true }).checkForUpdates()
+    return mockFetch.mock.calls[0]
+  }
+
+  it('omits cookies when Vercel pins requests to the deployment that served the page', async () => {
+    const [url, options] = await checkWith({ _tag: 'vercel-cookie', pollInterval: 3600000 })
+    expect(url).toMatch(/^\/_nuxt\/builds\/latest\.json\?\d+$/)
+    expect(options).toEqual({ credentials: 'omit' })
+  })
+
+  it('keeps cookies and HTTP auth everywhere else', async () => {
+    const [, options] = await checkWith({ _tag: 'none' })
+    expect(options?.credentials).toBeUndefined()
+  })
+})
+
+describe('pinned push connection', () => {
+  beforeEach(async () => {
+    mockHooks.clear()
+    mockStates.clear()
+    mockFetch.mockReset()
+    mockNuxtApp._skewVersionDetection = undefined
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockReturnValue({
+      app: { buildId: 'client-v1' },
+      public: {
+        skewProtection: {
+          deploymentPin: { _tag: 'vercel-cookie', pollInterval: 3600000 },
+        },
+      },
+    } as unknown as ReturnType<typeof useRuntimeConfig>)
+  })
+
+  afterEach(async () => {
+    const { useRuntimeConfig } = await import('nuxt/app')
+    vi.mocked(useRuntimeConfig).mockRestore()
+  })
+
+  it('keeps a detected update when the pinned SSE function reconnects with the old build', async () => {
+    const { useSkewProtection } = await import('../../src/runtime/app/composables/useSkewProtection')
+    const protection = useSkewProtection({ lazy: true })
+    mockFetch.mockResolvedValue({
+      id: 'server-v2',
+      timestamp: Date.now(),
+    })
+    await protection.checkForUpdates()
+    expect(protection.isAppOutdated.value).toBe(true)
+
+    for (const hook of mockHooks.get('skew:message') || [])
+      await hook({ type: 'connected', version: 'client-v1' })
+
+    expect(protection.isAppOutdated.value).toBe(true)
+  })
+})
