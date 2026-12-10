@@ -8,6 +8,19 @@ export type AssetRecoveryConfig
       recoveryPath: string
     }
 
+/**
+ * Whether the platform routes this page's requests to the deployment that
+ * served it. Vercel does this with the `__vdpl` cookie, so a version check must
+ * leave cookies out to reach the current deployment.
+ */
+export type DeploymentPin
+  = | { _tag: 'none' }
+    | {
+      _tag: 'vercel-cookie'
+      /** Nuxt's `experimental.checkOutdatedBuildInterval`, in milliseconds. */
+      pollInterval: number | false
+    }
+
 export interface NuxtSkewProtectionRuntimeConfig {
   /**
    * Path prefix for the module's runtime endpoints (`/ws`, `/sse`, `/health`,
@@ -18,6 +31,7 @@ export interface NuxtSkewProtectionRuntimeConfig {
    */
   basePath: string
   assetRecovery: AssetRecoveryConfig
+  deploymentPin?: DeploymentPin
   cookie: false | Omit<CookieSerializeOptions, 'encode'> & {
     name?: string
   }
@@ -32,6 +46,7 @@ export interface NuxtSkewProtectionRuntimeConfig {
 export interface SkewProtectionRuntimeConfig {
   basePath: string
   assetRecovery: AssetRecoveryConfig
+  deploymentPin?: DeploymentPin
   cookie: false | Omit<CookieSerializeOptions, 'encode'> & {
     name: string
   }

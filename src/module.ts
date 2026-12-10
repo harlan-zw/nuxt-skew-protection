@@ -23,7 +23,7 @@ import { renderNitroTypeAugmentations, setupNitroRuntimeCompatibility, setupRunt
 import { relative } from 'pathe'
 import { isStaticPreset, resolveNitroPreset } from './kit.ts'
 import { logger } from './logger.ts'
-import { resolveBundleAssets, resolveDefaultUpdateStrategy } from './provider-defaults.ts'
+import { resolveBundleAssets, resolveDefaultUpdateStrategy, resolveDeploymentPin } from './provider-defaults.ts'
 import { resolveBasePath, resolveBuildAssetsPath, resolveCookieName, toServerRoute } from './resolve-base-path.ts'
 import { cachingRouteRules, htmlCacheCapability, skewCacheCeilingSeconds } from './runtime/server/utils/html-cache-policy.ts'
 import { resolveBuildTimeDriver } from './unstorage/utils.ts'
@@ -311,6 +311,15 @@ export default defineNuxtModule<ModuleOptions>({
     const usesCloudflareAssets = nitroPreset === 'cloudflare-module' || nitroPreset === 'cloudflare-durable'
     const buildAssetsPath = resolveBuildAssetsPath(nuxt.options.app)
     const recoveryPath = `${basePath}/asset`
+    // On Vercel, Nitro's `__vdpl` cookie sends every same-origin request to the
+    // deployment that served the page, including Nuxt's manifest poll.
+    const deploymentPin = nuxt.options.dev
+      ? { _tag: 'none' as const }
+      : resolveDeploymentPin({
+          nitroPreset,
+          vercelSkewProtection: (nuxt.options.nitro as { vercel?: { skewProtection?: boolean } }).vercel?.skewProtection,
+          pollInterval: nuxt.options.experimental.checkOutdatedBuildInterval ?? 3600000,
+        })
 
     // @ts-expect-error untyped
     nuxt.options.runtimeConfig.public.skewProtection = {
@@ -322,6 +331,7 @@ export default defineNuxtModule<ModuleOptions>({
             recoveryPath,
           }
         : { _tag: 'disabled' },
+      deploymentPin,
       cookie: options.cookie as Required<NuxtSkewProtectionRuntimeConfig['cookie']>,
       debug: options.debug,
       connectionTracking: options.connectionTracking,
@@ -859,6 +869,16 @@ export {}
               await assetManager.dispose()
             }
           })
+        })
+      }
+
+      // Nuxt's manifest poll cannot reach a new Vercel deployment. Run a check
+      // without cookies on the same interval. An adapter push already triggers
+      // that check, so it needs no timer.
+      if (!isAdapter && deploymentPin._tag === 'vercel-cookie' && deploymentPin.pollInterval !== false) {
+        addPlugin({
+          src: resolver.resolve('./runtime/app/plugins/vercel-check-updates.client'),
+          mode: 'client',
         })
       }
 

@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   runtimeConfig: {
     app: { baseURL: '/' },
   },
+  skewConfig: {
+    assetRecovery: { _tag: 'none' },
+    deploymentPin: { _tag: 'none' } as { _tag: 'none' } | { _tag: 'vercel-cookie', pollInterval: number | false },
+  },
 }))
 
 vi.mock('nuxt/app', () => ({
@@ -17,9 +21,7 @@ vi.mock('../../src/runtime/app/composables/useSkewProtection', () => ({
   useSkewProtection: () => ({ clientVersion: 'v1', onAppOutdated: mocks.onAppOutdated }),
 }))
 vi.mock('../../src/runtime/app/composables/useRuntimeConfigSkewProtection', () => ({
-  useRuntimeConfigSkewProtection: () => ({
-    assetRecovery: { _tag: 'none' },
-  }),
+  useRuntimeConfigSkewProtection: () => mocks.skewConfig,
 }))
 vi.mock('#internal/nuxt/paths', () => ({
   buildAssetsURL: (path: string) => `/_nuxt/${path}`,
@@ -36,6 +38,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.runtimeConfig.app.baseURL = '/'
+  mocks.skewConfig.deploymentPin = { _tag: 'none' }
 })
 
 afterEach(() => {
@@ -138,7 +141,7 @@ it('keeps loaded chunks available for later deployment checks', async () => {
   })
   await vi.advanceTimersByTimeAsync(100)
   await next
-  expect(fetchSkew).toHaveBeenLastCalledWith('/_nuxt/builds/skew/v3.json')
+  expect(fetchSkew).toHaveBeenLastCalledWith('/_nuxt/builds/skew/v3.json', {})
   expect(mocks.callHook).toHaveBeenCalledWith('skew:chunks-outdated', {
     deletedChunks: ['_nuxt/old.js'],
     invalidatedModules: ['http://localhost/_nuxt/old.js'],
@@ -274,4 +277,27 @@ it('checks inline deleted chunks from an older deployment', async () => {
     invalidatedModules: ['http://localhost/_nuxt/old.js'],
     passedReleases: ['v2'],
   })
+})
+
+it('reads the skew file of a new Vercel deployment without the __vdpl cookie', async () => {
+  mocks.skewConfig.deploymentPin = { _tag: 'vercel-cookie', pollInterval: 3600000 }
+  const update = await setupWorker()
+  const fetchSkew = vi.fn((_url: string, _options?: { credentials?: RequestCredentials }) => Promise.resolve({
+    deletedChunks: {
+      v2: ['_nuxt/old.js'],
+    },
+  }))
+  vi.stubGlobal('$fetch', fetchSkew)
+  const next = update({
+    id: 'v2',
+    skewProtection: {
+      versions: {
+        v1: { timestamp: '2026-09-01' },
+        v2: { timestamp: '2026-09-02' },
+      },
+    },
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  await next
+  expect(fetchSkew).toHaveBeenCalledWith('/_nuxt/builds/skew/v2.json', { credentials: 'omit' })
 })
