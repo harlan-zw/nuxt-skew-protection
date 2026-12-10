@@ -15,10 +15,11 @@ const fromSkew = (path: string | undefined) => !!path?.startsWith(skewRuntime)
 
 interface LoadOptions {
   dev?: boolean
+  appManifest?: boolean
   overrides?: Partial<NuxtOptions> & Record<string, unknown>
 }
 
-async function loadWithoutManifest({ dev = false, overrides = {} }: LoadOptions = {}) {
+async function loadWithoutManifest({ dev = false, appManifest = false, overrides = {} }: LoadOptions = {}) {
   // An empty root, so only this module instance (and its logger) is installed.
   const rootDir = await mkdtemp(join(tmpdir(), 'skew-app-manifest-'))
   const nuxt = await loadNuxt({
@@ -28,7 +29,7 @@ async function loadWithoutManifest({ dev = false, overrides = {} }: LoadOptions 
     overrides: {
       dev,
       modules: [skewProtection],
-      experimental: { appManifest: false },
+      experimental: { appManifest },
       devtools: { enabled: false },
       ...overrides,
     },
@@ -48,6 +49,7 @@ async function loadWithoutManifest({ dev = false, overrides = {} }: LoadOptions 
     const components: Component[] = []
     await nuxt.callHook('components:extend', components)
     return {
+      warnings,
       manifestWarnings: warnings.filter(warning => warning.includes(MANIFEST_WARNING)),
       plugins: nuxt.options.plugins
         .map(plugin => typeof plugin === 'string'
@@ -60,6 +62,11 @@ async function loadWithoutManifest({ dev = false, overrides = {} }: LoadOptions 
       htmlCacheCapabilities: nuxt.options.runtimeConfig.htmlCacheCapabilities,
       imports: imports.map(entry => entry.name),
       components: components.map(component => component.pascalName),
+      aliases: Object.keys(nuxt.options.alias).filter(alias => alias.includes('skew-protection')),
+      typeTemplates: nuxt.options.build.templates
+        .map(template => template.filename)
+        .filter(filename => filename?.startsWith('types/nuxt-skew-protection')),
+      publicConfig: nuxt.options.runtimeConfig.public.skewProtection as { enabled?: boolean } | undefined,
     }
   }
   finally {
@@ -126,5 +133,62 @@ describe('disabled app manifest', () => {
     })
     expect(nuxt.options.experimental.appManifest).toBe(false)
     await nuxt.close()
+  })
+})
+
+describe('disabled module', () => {
+  const disabled = {
+    skewProtection: { enabled: false },
+  }
+
+  it('registers no runtime in a production build', async () => {
+    const result = await loadWithoutManifest({ appManifest: true, overrides: disabled })
+    expect(result.warnings).toEqual([])
+    expect(result.plugins).toEqual([])
+    expect(result.serverHandlers).toEqual([])
+    expect(result.nitroPlugins).toEqual([])
+    expect(result.publicAssets).toEqual([])
+    expect(result.htmlCacheCapabilities).toBeUndefined()
+  })
+
+  it('registers no runtime in dev', async () => {
+    const result = await loadWithoutManifest({
+      dev: true,
+      appManifest: true,
+      overrides: {
+        ...disabled,
+        skewProtection: { enabled: false, connectionTracking: true },
+      },
+    })
+    expect(result.plugins).toEqual([])
+    expect(result.serverHandlers).toEqual([])
+    expect(result.nitroPlugins).toEqual([])
+  })
+
+  it('keeps the composable, component, types and aliases so app code still compiles', async () => {
+    const result = await loadWithoutManifest({ appManifest: true, overrides: disabled })
+    expect(result.imports).toContain('useSkewProtection')
+    expect(result.components).toContain('SkewNotification')
+    expect(result.typeTemplates).toEqual([
+      'types/nuxt-skew-protection.d.ts',
+      'types/nuxt-skew-protection-nitro.d.ts',
+    ])
+    expect(result.aliases).toEqual(expect.arrayContaining([
+      '#skew-protection',
+      '#skew-protection/app',
+      '#skew-protection/server',
+      'nuxt-skew-protection/server',
+    ]))
+  })
+
+  it('tells the composable that skew protection is off', async () => {
+    const result = await loadWithoutManifest({ appManifest: true, overrides: disabled })
+    expect(result.publicConfig?.enabled).toBe(false)
+  })
+
+  it('hides the app manifest warning', async () => {
+    const result = await loadWithoutManifest({ overrides: disabled })
+    expect(result.manifestWarnings).toEqual([])
+    expect(result.imports).toContain('useSkewProtection')
   })
 })

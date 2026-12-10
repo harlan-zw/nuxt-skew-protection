@@ -7,13 +7,23 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { cleanFixture, startServer, stopServer } from './utils'
 
 const fixtureDir = resolve(import.meta.dirname, '../fixtures/app-manifest-disabled')
-const port = 3362 // unique port
-const base = `http://localhost:${port}`
 
 // `loadNuxt({ ready: true })` never reaches `nitro:build:public-assets`, where
 // the build writes retained versions into `builds/latest.json`. Only a real
 // build shows that a disabled app manifest no longer fails there.
-describe('production build without the app manifest', { concurrent: false }, () => {
+// `enabled: false` must leave the same app behind, with the app manifest on.
+describe.each([
+  { name: 'without the app manifest', port: 3362, overrides: {} },
+  {
+    name: 'with the module disabled',
+    port: 3363,
+    overrides: {
+      experimental: { appManifest: true },
+      skewProtection: { enabled: false },
+    },
+  },
+])('production build $name', { concurrent: false }, ({ port, overrides }) => {
+  const base = `http://localhost:${port}`
   let buildError: unknown
   let serverProc: ChildProcess | null = null
 
@@ -22,7 +32,7 @@ describe('production build without the app manifest', { concurrent: false }, () 
     const nuxt = await loadNuxt({
       cwd: fixtureDir,
       dev: false,
-      overrides: { dev: false },
+      overrides: { dev: false, ...overrides },
     })
     buildError = await buildNuxt(nuxt).then(() => undefined, (error: unknown) => error)
     await nuxt.close()

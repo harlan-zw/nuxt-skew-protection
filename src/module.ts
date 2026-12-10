@@ -201,17 +201,19 @@ export default defineNuxtModule<ModuleOptions>({
     logger.level = (options.debug || nuxt.options.debug)
       ? 4
       : 3
-    if (options.enabled === false) {
-      logger.debug('The module is disabled, skipping setup.')
-      return
-    }
+    // `enabled: false` keeps the composable, component, types and aliases, so
+    // app code that uses them still compiles. It registers no runtime, in dev
+    // or in production, and the composable reports no updates.
+    const enabled = options.enabled !== false
+    if (!enabled)
+      logger.debug('The module is disabled. Only the composable, component and types are registered.')
     // Every update strategy ends at `builds/latest.json`, and the build writes
     // the retained versions into it. Without the app manifest, that file does
     // not exist. The module then keeps its composable, component and types, so
     // app code still compiles (Storybook, `nuxt prepare`). It registers no
     // production runtime. Dev helpers do not read the manifest, so they stay.
     const appManifest = nuxt.options.experimental.appManifest !== false
-    if (!appManifest) {
+    if (enabled && !appManifest) {
       const message = '`experimental.appManifest` is false, so skew protection is off. Set `experimental.appManifest: true` to turn it on, or set `skewProtection: { enabled: false }` to hide this warning.'
       if (nuxt.options._prepare)
         logger.debug(message)
@@ -281,7 +283,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     const bundleAssetsResolution = resolveBundleAssets(options)
     options.bundleAssets = bundleAssetsResolution.bundleAssets
-    if (bundleAssetsResolution._tag === 'vercel-native') {
+    if (enabled && bundleAssetsResolution._tag === 'vercel-native') {
       logger.info('Vercel Skew Protection detected. Persistent asset storage is disabled. Build metadata tracking remains enabled. Set `bundleAssets: true` to override.')
     }
 
@@ -299,10 +301,10 @@ export default defineNuxtModule<ModuleOptions>({
     })
     // Add runtime config for client access to module options
     nuxt.options.runtimeConfig.public = nuxt.options.runtimeConfig.public || {}
-    if (options.routeTracking && !options.connectionTracking) {
+    if (enabled && options.routeTracking && !options.connectionTracking) {
       logger.warn('`routeTracking` requires `connectionTracking: true`. Route tracking will be disabled.')
     }
-    if (options.ipTracking && !options.connectionTracking) {
+    if (enabled && options.ipTracking && !options.connectionTracking) {
       logger.warn('`ipTracking` requires `connectionTracking: true`. IP tracking will be disabled.')
     }
 
@@ -324,6 +326,7 @@ export default defineNuxtModule<ModuleOptions>({
         : { _tag: 'disabled' },
       cookie: options.cookie as Required<NuxtSkewProtectionRuntimeConfig['cookie']>,
       debug: options.debug,
+      enabled,
       connectionTracking: options.connectionTracking,
       routeTracking: options.connectionTracking && options.routeTracking,
       ipTracking: options.connectionTracking && options.ipTracking,
@@ -334,7 +337,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     // Detect NuxtHub and guide users on KV configuration
     const isNuxtHub = hasNuxtModule('@nuxthub/core')
-    if (isNuxtHub && options.storage?.driver === 'cloudflare-kv-binding' && !options.storage.namespaceId) {
+    if (enabled && isNuxtHub && options.storage?.driver === 'cloudflare-kv-binding' && !options.storage.namespaceId) {
       logger.error('NuxtHub detected with cloudflare-kv-binding driver but no namespaceId configured.')
       logger.info('Learn more: https://nuxtseo.com/docs/skew-protection/guides/cloudflare')
       throw new Error('namespaceId required for cloudflare-kv-binding driver with NuxtHub')
@@ -447,7 +450,7 @@ export {}
       })
 
       // Add Nitro plugin for connection tracking (tree-shakable)
-      if (nuxt.options.dev || appManifest) {
+      if (enabled && (nuxt.options.dev || appManifest)) {
         const connectionTrackingPlugin = nitroPreset === 'cloudflare-durable'
           ? './runtime/server/plugins/connection-tracking-cloudflare-durable'
           : './runtime/server/plugins/connection-tracking'
@@ -460,7 +463,7 @@ export {}
     nuxt.options.alias['nuxt-skew-protection/server'] = resolver.resolve('./runtime/server')
 
     // Dev mode: add WS plugin for connectionTracking
-    if (nuxt.options.dev && options.connectionTracking) {
+    if (enabled && nuxt.options.dev && options.connectionTracking) {
       if (nuxt.options.nitro?.experimental?.websocket) {
         addServerHandler({
           route: skewRoute('/ws'),
@@ -486,7 +489,7 @@ export {}
     }
 
     // Multi-tab + auto-reload in dev mode
-    if (nuxt.options.dev && (options.multiTab !== false || (options.reloadStrategy && options.reloadStrategy !== 'prompt'))) {
+    if (enabled && nuxt.options.dev && (options.multiTab !== false || (options.reloadStrategy && options.reloadStrategy !== 'prompt'))) {
       addPlugin({
         src: resolver.resolve('./runtime/app/plugins/multi-tab.client'),
         mode: 'client',
@@ -494,7 +497,7 @@ export {}
     }
 
     // DevTools integration (dev mode only)
-    if (nuxt.options.dev) {
+    if (enabled && nuxt.options.dev) {
       const { setupDevToolsUI } = await import('./build/devtools.ts')
       setupDevToolsUI(resolver.resolve, nuxt)
     }
@@ -502,7 +505,7 @@ export {}
     // Check cache windows against the configured age limit in `nuxt dev` too.
     // The build also checks whether pruning shortened the window.
     // These checks describe the production build, so they need the manifest.
-    if (appManifest) {
+    if (enabled && appManifest) {
       const onVercel = resolveNitroPreset(nuxt.options.nitro)?.includes('vercel')
         || process.env.VERCEL_SKEW_PROTECTION_ENABLED === '1'
       // What the app has already asked shared caches to keep. Empty means the
@@ -605,8 +608,8 @@ export {}
       }
     }
 
-    // Skip production setup in dev mode, and without the app manifest
-    if (!nuxt.options.dev && appManifest) {
+    // Skip production setup in dev mode, when disabled, and without the app manifest
+    if (enabled && !nuxt.options.dev && appManifest) {
       // Detect platform at build time (reuse nitroPreset from above)
       const isCloudflareRuntime = nitroPreset?.includes('cloudflare')
       const isStatic = isStaticPreset(nuxt)
