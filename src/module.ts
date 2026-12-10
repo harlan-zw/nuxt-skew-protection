@@ -3,6 +3,7 @@ import type { SkewAdapter } from './runtime/adapters/types'
 import type { NuxtSkewProtectionRuntimeConfig } from './runtime/types'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import {
   addComponent,
   addImports,
@@ -172,7 +173,9 @@ export default defineNuxtModule<ModuleOptions>({
       version: '>=5.0.0',
       optional: true,
     },
-    'nuxtseo-shared': {
+    // Nuxt resolves a bare name from the app root when `modules` receives the imported module
+    // function, so name the copy this package installs.
+    [fileURLToPath(import.meta.resolve('nuxtseo-shared'))]: {
       version: '>=6.0.0',
     },
   },
