@@ -59,7 +59,7 @@ export interface ModuleOptions {
    * Strategy for checking for version updates
    * - 'polling': Nuxt's native polling of builds/latest.json (default)
    * - 'sse': Use Server-Sent Events for real-time updates
-   * - 'ws': Use WebSocket (requires cloudflare-durable preset or experimental.websocket)
+   * - 'ws': Use WebSocket (requires experimental.websocket and a Durable Object on Cloudflare)
    * - SkewAdapter: Third-party WebSocket provider (Pusher, Ably)
    * @default 'polling'
    */
@@ -314,6 +314,8 @@ export default defineNuxtModule<ModuleOptions>({
     // Detect Nitro preset
     const nitroPreset = resolveNitroPreset(nuxt.options.nitro)
     const usesCloudflareAssets = nitroPreset === 'cloudflare-module' || nitroPreset === 'cloudflare-durable'
+    const usesDurableObject = nitroPreset === 'cloudflare-durable'
+      || (nitroPreset === 'cloudflare-module' && getNitroVersion(nuxt) === 3)
     const buildAssetsPath = resolveBuildAssetsPath(nuxt.options.app)
     const recoveryPath = `${basePath}/asset`
 
@@ -454,7 +456,7 @@ export {}
 
       // Add Nitro plugin for connection tracking (tree-shakable)
       if (enabled && (nuxt.options.dev || appManifest)) {
-        const connectionTrackingPlugin = nitroPreset === 'cloudflare-durable'
+        const connectionTrackingPlugin = usesDurableObject
           ? './runtime/server/plugins/connection-tracking-cloudflare-durable'
           : './runtime/server/plugins/connection-tracking'
         addNitroPlugin(resolver.resolve(connectionTrackingPlugin))
@@ -922,8 +924,8 @@ export { subscribe }`,
         if (!nuxt.options.nitro?.experimental?.websocket) {
           logger.warn('You need to enable `experimental.websocket` in your Nitro config to use WebSockets. Falling back to polling.')
         }
-        else if (isCloudflareRuntime && nitroPreset !== 'cloudflare-durable') {
-          logger.warn('Websockets are only supported in Cloudflare using `cloudflare-durable` preset. Falling back to polling.')
+        else if (isCloudflareRuntime && !usesDurableObject) {
+          logger.warn('This Cloudflare preset cannot serve WebSocket updates. Use cloudflare-module on Nitro 3 or cloudflare-durable on Nitro 2. Falling back to polling.')
         }
         else {
           addServerHandler({
