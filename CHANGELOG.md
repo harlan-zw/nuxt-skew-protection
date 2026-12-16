@@ -1,3 +1,9 @@
+## 2.1.1
+
+[Compare changes](https://github.com/harlan-zw/nuxt-skew-protection/compare/v2.1.0...v2.1.1)
+
+- On Nitro 3, the `cloudflare-module` preset now supports WebSocket updates and Durable Object connection tracking. Enable WebSockets and declare the `$DurableObject` binding in Wrangler. ([#155](https://github.com/harlan-zw/nuxt-skew-protection/pull/155))
+
 ## 2.1.0
 
 [Compare changes](https://github.com/harlan-zw/nuxt-skew-protection/compare/v2.0.7...v2.1.0)
