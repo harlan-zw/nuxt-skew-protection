@@ -1,6 +1,7 @@
 import type { CookieSerializeOptions } from 'cookie-es'
 import type { SkewAdapter } from './runtime/adapters/types'
 import type { NuxtSkewProtectionRuntimeConfig } from './runtime/types'
+import type { VersionManifest } from './utils/version-manager.ts'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -762,6 +763,8 @@ export {}
       if (options.storage) {
         const buildId = nuxt.options.runtimeConfig.app.buildId ||= nuxt.options.buildId
         let assetManager: ReturnType<typeof createAssetManager>
+        let outputPublicDir: string | undefined
+        let publishedManifest: VersionManifest | undefined
 
         // `nitro:build:public-assets`, not `compiled`. Nitro freezes the public
         // asset manifest into `nitro.mjs` while rollup runs, and the node-server
@@ -773,6 +776,7 @@ export {}
         nuxt.hook('nitro:build:public-assets', async (nitro) => {
           // Use publicDir directly - handles different nitro preset structures (Netlify, Vercel, etc.)
           const publicDir = nitro.options.output.publicDir
+          outputPublicDir = publicDir
 
           assetManager = createAssetManager({
             ...options,
@@ -857,6 +861,21 @@ export {}
           }
           else {
             await assetManager.publishBuild(buildId, publicDir, assets)
+          }
+          publishedManifest = await assetManager.getManifest()
+        })
+
+        // Nuxt's Nitro 3 Vite integration rewrites the app manifests from
+        // their source after Nitro snapshots the public asset metadata.
+        // Restore the augmented bytes after the build so the embedded
+        // content length still matches the file served from disk.
+        nuxt.hook('close', async () => {
+          if (assetManager && outputPublicDir && publishedManifest) {
+            await assetManager.augmentBuildMetadata(
+              buildId,
+              outputPublicDir,
+              publishedManifest,
+            )
           }
         })
 

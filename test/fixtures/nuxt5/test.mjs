@@ -76,6 +76,16 @@ async function main() {
     })
     assert.equal(assetResponse.status, 200)
 
+    for (const path of [
+      '/_nuxt/builds/latest.json',
+      '/_nuxt/builds/meta/nuxt5-fixture-v1.json',
+    ]) {
+      const metadataResponse = await fetch(new URL(path, origin))
+      const metadataBody = Buffer.from(await metadataResponse.arrayBuffer())
+      assert.equal(Number(metadataResponse.headers.get('content-length')), metadataBody.byteLength)
+      assert.ok(JSON.parse(metadataBody.toString()).skewProtection)
+    }
+
     const worker = await fetch(`${origin}/_nuxt-skew-sw.js`)
     assert.equal(worker.status, 200)
     assert.match(worker.headers.get('content-type') || '', /javascript/)
