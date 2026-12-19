@@ -34,6 +34,7 @@ import {
   withoutCloudflareAssetProtectionPlugin,
 } from './utils/cloudflare-cache-protection.ts'
 import { withCloudflareBuildAssetRouting } from './utils/cloudflare-routing.ts'
+import type { VersionManifest } from './utils/version-manager.ts'
 import { createAssetManager } from './utils/version-manager.ts'
 
 export interface ModuleOptions {
@@ -762,6 +763,7 @@ export {}
       if (options.storage) {
         const buildId = nuxt.options.runtimeConfig.app.buildId ||= nuxt.options.buildId
         let assetManager: ReturnType<typeof createAssetManager>
+        let publishedManifest: VersionManifest | undefined
 
         // `nitro:build:public-assets`, not `compiled`. Nitro freezes the public
         // asset manifest into `nitro.mjs` while rollup runs, and the node-server
@@ -858,10 +860,25 @@ export {}
           else {
             await assetManager.publishBuild(buildId, publicDir, assets)
           }
+          publishedManifest = await assetManager.getManifest()
         })
 
         // Release storage connections on close.
         nuxt.hook('nitro:init', (nitro) => {
+          // Nuxt's Nitro 3 Vite integration rewrites the app manifests from
+          // their source after Nitro snapshots the public asset metadata.
+          // Restore the augmented bytes after that rewrite so the embedded
+          // content length still matches the file served from disk.
+          nitro.hooks.hook('compiled', async () => {
+            if (assetManager && publishedManifest) {
+              await assetManager.augmentBuildMetadata(
+                buildId,
+                nitro.options.output.publicDir,
+                publishedManifest,
+              )
+            }
+          })
+
           nitro.hooks.hook('close', async () => {
             if (assetManager) {
               await assetManager.dispose()
