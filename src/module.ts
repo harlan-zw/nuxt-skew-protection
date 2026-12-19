@@ -1,6 +1,7 @@
 import type { CookieSerializeOptions } from 'cookie-es'
 import type { SkewAdapter } from './runtime/adapters/types'
 import type { NuxtSkewProtectionRuntimeConfig } from './runtime/types'
+import type { VersionManifest } from './utils/version-manager.ts'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -34,7 +35,6 @@ import {
   withoutCloudflareAssetProtectionPlugin,
 } from './utils/cloudflare-cache-protection.ts'
 import { withCloudflareBuildAssetRouting } from './utils/cloudflare-routing.ts'
-import type { VersionManifest } from './utils/version-manager.ts'
 import { createAssetManager } from './utils/version-manager.ts'
 
 export interface ModuleOptions {
@@ -763,6 +763,7 @@ export {}
       if (options.storage) {
         const buildId = nuxt.options.runtimeConfig.app.buildId ||= nuxt.options.buildId
         let assetManager: ReturnType<typeof createAssetManager>
+        let outputPublicDir: string | undefined
         let publishedManifest: VersionManifest | undefined
 
         // `nitro:build:public-assets`, not `compiled`. Nitro freezes the public
@@ -775,6 +776,7 @@ export {}
         nuxt.hook('nitro:build:public-assets', async (nitro) => {
           // Use publicDir directly - handles different nitro preset structures (Netlify, Vercel, etc.)
           const publicDir = nitro.options.output.publicDir
+          outputPublicDir = publicDir
 
           assetManager = createAssetManager({
             ...options,
@@ -863,22 +865,22 @@ export {}
           publishedManifest = await assetManager.getManifest()
         })
 
+        // Nuxt's Nitro 3 Vite integration rewrites the app manifests from
+        // their source after Nitro snapshots the public asset metadata.
+        // Restore the augmented bytes after the build so the embedded
+        // content length still matches the file served from disk.
+        nuxt.hook('close', async () => {
+          if (assetManager && outputPublicDir && publishedManifest) {
+            await assetManager.augmentBuildMetadata(
+              buildId,
+              outputPublicDir,
+              publishedManifest,
+            )
+          }
+        })
+
         // Release storage connections on close.
         nuxt.hook('nitro:init', (nitro) => {
-          // Nuxt's Nitro 3 Vite integration rewrites the app manifests from
-          // their source after Nitro snapshots the public asset metadata.
-          // Restore the augmented bytes after that rewrite so the embedded
-          // content length still matches the file served from disk.
-          nitro.hooks.hook('compiled', async () => {
-            if (assetManager && publishedManifest) {
-              await assetManager.augmentBuildMetadata(
-                buildId,
-                nitro.options.output.publicDir,
-                publishedManifest,
-              )
-            }
-          })
-
           nitro.hooks.hook('close', async () => {
             if (assetManager) {
               await assetManager.dispose()
